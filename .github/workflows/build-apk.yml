@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,8 +24,29 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk StressShooter.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: StressShooter-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: StressShooter.apk
+
+      - name: Publish as a GitHub Release (download link for phones)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" StressShooter.apk \
+            --title "Stress Shooter (build ${{ github.run_number }})" \
+            --notes "Download StressShooter.apk below and open it on your Android phone."
+
+      - name: Save APK to the apk branch
+        run: |
+          mkdir /tmp/apk && cp StressShooter.apk /tmp/apk/
+          cd /tmp/apk
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add StressShooter.apk
+          git commit -q -m "APK from build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
